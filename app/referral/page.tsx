@@ -1,27 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { COLORS, APP_NAME, APP_VERSION } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 import { Copy, Check, Share2, Gift, Users, TrendingUp } from "lucide-react";
 
 export default function ReferralPage() {
-  const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [referralCode] = useState("SCANOVA-" + Math.random().toString(36).substring(2, 8).toUpperCase());
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-    }
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
 
   const handleCopy = async () => {
     try {
@@ -68,12 +54,7 @@ export default function ReferralPage() {
             Share Scanova with your colleagues and earn credits
           </p>
         </div>
-        <button onClick={handleLogout} style={{
-          background: "none", border: "none", color: COLORS.muted, cursor: "pointer",
-          padding: "0.5rem 1rem", fontSize: "0.9rem",
-        }}>
-          🚪 Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       {/* Referral Code Card */}

@@ -1,27 +1,11 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 
 export default function XRMMirrorPage() {
-  const router = useRouter();
-
-  // Auth check
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-    }
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
-
   return (
     <div style={{
       position: "fixed",
@@ -72,20 +56,7 @@ export default function XRMMirrorPage() {
           </div>
         </div>
 
-        <button
-          onClick={handleLogout}
-          style={{
-            background: "rgba(255,255,255,0.1)",
-            border: "1px solid rgba(255,255,255,0.2)",
-            color: "white",
-            padding: "0.5rem 0.75rem",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "0.8rem",
-          }}
-        >
-          Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       {/* X-Ray Mirror iframe - full viewport */}

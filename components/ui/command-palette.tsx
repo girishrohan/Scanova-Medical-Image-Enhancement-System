@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Home, FileImage, Camera, Globe, BarChart3, Eye, ArrowLeftRight, Telescope, LogOut } from "lucide-react";
 import { COLORS } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 
 interface Command {
   id: string;
@@ -32,7 +32,6 @@ export function CommandPalette() {
     { id: "info", label: "Image Information", description: "Metadata and specs", icon: <Eye style={{ width: "16px", height: "16px" }} />, action: () => router.push("/image-information"), keywords: ["info", "metadata"] },
     { id: "about", label: "About", description: "Project information", icon: <Telescope style={{ width: "16px", height: "16px" }} />, action: () => router.push("/about"), keywords: ["about", "docs"] },
     { id: "dashboard", label: "Dashboard", description: "Main dashboard", icon: <Home style={{ width: "16px", height: "16px" }} />, action: () => router.push("/dashboard"), keywords: ["dashboard", "home"] },
-    { id: "logout", label: "Sign Out", description: "Log out of Scanova", icon: <LogOut style={{ width: "16px", height: "16px" }} />, action: () => { clearAuth(); router.push("/login"); }, keywords: ["logout", "signout", "exit"] },
   ];
 
   const filtered = query.trim()

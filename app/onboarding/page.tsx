@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { COLORS, APP_NAME, DISCLAIMER } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 import { Check, ArrowRight } from "lucide-react";
 
 const ROLES = ["Student", "Researcher", "Radiologist", "Developer", "Other"];
@@ -15,13 +15,6 @@ export default function OnboardingPage() {
   const [role, setRole] = useState("");
   const [useCases, setUseCases] = useState<string[]>([]);
   const [completed, setCompleted] = useState(false);
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-    }
-  }, [router]);
 
   const toggleUseCase = (uc: string) => {
     setUseCases((prev) =>

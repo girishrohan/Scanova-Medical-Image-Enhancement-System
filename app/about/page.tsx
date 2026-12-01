@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { 
   Award, 
   BookOpen, 
@@ -15,24 +14,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, PROJECT_FULL_NAME } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 
 export default function AboutPage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
-
   return (
     <div style={{
       minHeight: "100vh",
@@ -64,19 +48,7 @@ export default function AboutPage() {
           </p>
         </div>
         
-        <button
-          onClick={handleLogout}
-          style={{
-            background: "none",
-            border: "none",
-            color: COLORS.muted,
-            cursor: "pointer",
-            padding: "0.5rem 1rem",
-            fontSize: "0.9rem",
-          }}
-        >
-          🚪 Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       <div style={{

@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION } from "@/lib/config";
-import { getAuth } from "@/lib/auth-context";
+// auth removed
 
 export default function NotFound() {
-  const auth = typeof window !== "undefined" ? getAuth() : null;
-  const homeHref = auth?.authenticated ? "/dashboard" : "/login";
+  const homeHref = "/";
 
   return (
     <div style={{
@@ -59,7 +58,7 @@ export default function NotFound() {
             fontSize: "0.95rem",
           }}
         >
-          ← Go to {auth?.authenticated ? "Dashboard" : "Login"}
+          ← Go to Home
         </Link>
         <p style={{
           color: COLORS.muted,

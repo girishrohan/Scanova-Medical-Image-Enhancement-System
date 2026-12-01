@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,44 +15,11 @@ import {
   Camera,
 } from "lucide-react";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, PROJECT_FULL_NAME } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
 import { useSharedImage } from "@/lib/image-context";
 
 export default function HomePage() {
-  const router = useRouter();
   const { hasImage, image } = useSharedImage();
-  const [userName, setUserName] = useState("User");
-  const [authChecked, setAuthChecked] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-    setUserName(auth.username);
-    setAuthChecked(true);
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
-
-  if (!authChecked) {
-    return (
-      <div style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "#f8fafc",
-      }}>
-        <div style={{ color: "#475569", fontSize: "0.9rem" }}>Loading workspace…</div>
-      </div>
-    );
-  }
 
   return (
     <div style={{
@@ -126,22 +92,7 @@ export default function HomePage() {
                 </Link>
               ))}
             </nav>
-            <button
-              onClick={() => { clearAuth(); router.push("/login"); }}
-              style={{
-                marginTop: "1.5rem",
-                width: "100%",
-                padding: "0.75rem",
-                borderRadius: "8px",
-                border: "1px solid #e2e8f0",
-                background: "white",
-                color: "#475569",
-                cursor: "pointer",
-                fontSize: "0.9rem",
-              }}
-            >
-              Sign out
-            </button>
+            {/* Auth removed — no sign-out action */}
           </div>
         </div>
       )}
@@ -178,6 +129,42 @@ export default function HomePage() {
           </Link>
         </div>
 
+        {/* Desktop navigation links (visible on md+ screens) */}
+        <nav className="desktop-nav" style={{
+          display: "none",
+          alignItems: "center",
+          gap: "0.25rem",
+          flex: "1",
+          justifyContent: "center",
+        }}>
+          {[
+            { label: "Dashboard", href: "/dashboard" },
+            { label: "Image Enhancement", href: "/image-enhancement" },
+            { label: "X-Ray Mirror AR", href: "/xray-mirror" },
+            { label: "AI Analysis", href: "/ai-analysis" },
+            { label: "Histogram", href: "/histogram-analysis" },
+            { label: "Image Info", href: "/image-information" },
+            { label: "Comparison", href: "/image-comparison" },
+            { label: "About", href: "/about" },
+          ].map((link) => (
+            <Link
+              key={link.label}
+              href={link.href}
+              style={{
+                padding: "0.4rem 0.75rem",
+                borderRadius: "6px",
+                color: "#0f2c4d",
+                textDecoration: "none",
+                fontSize: "0.9rem",
+                fontWeight: 500,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
         {/* Mobile menu toggle */}
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -197,25 +184,7 @@ export default function HomePage() {
           {mobileMenuOpen ? "✕" : "☰"}
         </button>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-          <span style={{ fontSize: "0.85rem", color: "#475569" }}>
-            {userName}
-          </span>
-          <button
-            onClick={handleLogout}
-            style={{
-              padding: "0.4rem 0.75rem",
-              border: "1px solid #e2e8f0",
-              borderRadius: "6px",
-              background: "white",
-              color: "#475569",
-              cursor: "pointer",
-              fontSize: "0.85rem",
-            }}
-          >
-            Sign out
-          </button>
-        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }} />
       </header>
 
       <main style={{ maxWidth: "1080px", margin: "0 auto", padding: "2.5rem 2rem" }}>
@@ -440,9 +409,11 @@ export default function HomePage() {
       <style>{`
         @media (min-width: 768px) {
           .mobile-menu-btn { display: none !important; }
+          .desktop-nav { display: flex !important; }
         }
         @media (max-width: 767px) {
           .mobile-menu-btn { display: flex !important; }
+          .desktop-nav { display: none !important; }
         }
       `}</style>
       </main>

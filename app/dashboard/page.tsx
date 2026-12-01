@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowDownToLine,
@@ -21,7 +20,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, SAMPLE_IMAGES, DEFAULT_SETTINGS, TECH_STACK, PROJECT_FULL_NAME } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
 import { useSharedImage } from "@/lib/image-context";
 import { ImageStats, processImage, measureImage, ProcessingSettings } from "@/lib/image-processing";
 import { analyzeImage, type AnalysisResult } from "@/lib/ai-analysis";
@@ -51,12 +49,9 @@ function toDataURL(imageData: ImageData): string {
 }
 
 export default function DashboardPage() {
-  const router = useRouter();
   const { image: sharedImage, setImage: setSharedImage, clearImage: clearSharedImage } = useSharedImage();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [userName, setUserName] = useState("User");
-  const [authChecked, setAuthChecked] = useState(false);
   const [tab, setTab] = useState("enhance");
 
   // Enhancement state
@@ -81,15 +76,7 @@ export default function DashboardPage() {
   // Comparison state
   const [splitRatio, setSplitRatio] = useState(50);
 
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-    setUserName(auth.username);
-    setAuthChecked(true);
-  }, [router]);
+  // Auth removed — dashboard is openly accessible.
 
   const computeImageMetrics = async (url: string) => {
     try {
@@ -133,11 +120,6 @@ export default function DashboardPage() {
       computeImageMetrics(sharedImage.url);
     }
   }, [sharedImage, original]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
 
   const loadFile = async (file: File) => {
     setError("");
@@ -291,13 +273,7 @@ export default function DashboardPage() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  if (!authChecked) {
-    return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f8fafc" }}>
-        <div style={{ color: "#475569", fontSize: "0.9rem" }}>Loading workspace…</div>
-      </div>
-    );
-  }
+  // Auth removed — no loading gate.
 
   const tabs = [
     { id: "enhance", label: "Enhancement", icon: Sparkles },
@@ -324,7 +300,7 @@ export default function DashboardPage() {
             {APP_NAME} Workspace
           </h1>
           <p style={{ color: COLORS.muted, margin: 0, fontSize: "0.85rem" }}>
-            Welcome back, <strong>{userName}</strong> · v{APP_VERSION}
+            SCANOVA Workspace · v{APP_VERSION}
           </p>
         </div>
 
@@ -393,20 +369,7 @@ export default function DashboardPage() {
             </button>
           )}
 
-          <button
-            onClick={handleLogout}
-            style={{
-              padding: "0.5rem 1rem",
-              border: "none",
-              background: COLORS.blue,
-              color: "white",
-              borderRadius: "6px",
-              cursor: "pointer",
-              fontSize: "0.85rem",
-            }}
-          >
-            Logout
-          </button>
+          {/* Auth removed — no logout button */}
         </div>
       </div>
 

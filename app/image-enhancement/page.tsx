@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { 
   ArrowDownToLine, 
   ArrowLeftRight, 
@@ -12,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, SAMPLE_IMAGES, DEFAULT_SETTINGS } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 import { ImageStats, processImage, measureImage, ProcessingSettings } from "@/lib/image-processing";
 import { useSharedImage } from "@/lib/image-context";
 
@@ -52,7 +51,6 @@ function toDataURL(imageData: ImageData): string {
 }
 
 export default function ImageEnhancementPage() {
-  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const { image: sharedImage, setImage: setSharedImage, clearImage: clearSharedImage } = useSharedImage();
   const [original, setOriginal] = useState<Frame | null>(null);
@@ -75,19 +73,6 @@ export default function ImageEnhancementPage() {
       });
     }
   }, [sharedImage, original]);
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
 
   const loadFile = async (file: File) => {
     setError("");
@@ -239,20 +224,7 @@ export default function ImageEnhancementPage() {
           Back to Dashboard
         </Link>
         
-        <button
-          onClick={handleLogout}
-          style={{
-            background: "none",
-            border: "none",
-            color: COLORS.muted,
-            cursor: "pointer",
-            padding: "0.5rem 1rem",
-            fontSize: "0.9rem",
-            borderRadius: "6px",
-          }}
-        >
-          🚪 Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       <h1 style={{

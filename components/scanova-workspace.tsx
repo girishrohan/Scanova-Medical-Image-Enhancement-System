@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { 
   Activity, 
   ArrowDownToLine, 
@@ -16,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, SAMPLE_IMAGES, DEFAULT_SETTINGS } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
+// auth removed
 import { ImageStats, processImage, measureImage, ProcessingSettings } from "@/lib/image-processing";
 
 type Frame = { 
@@ -49,7 +48,6 @@ function toDataURL(imageData: ImageData): string {
 }
 
 export default function ScanovaWorkspace() {
-  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [original, setOriginal] = useState<Frame | null>(null);
   const [enhanced, setEnhanced] = useState<string | null>(null);
@@ -58,19 +56,6 @@ export default function ScanovaWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
-
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-  }, [router]);
-
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
 
   const loadFile = async (file: File) => {
     setError("");
@@ -174,16 +159,7 @@ export default function ScanovaWorkspace() {
         }}>
           {APP_NAME}
         </h1>
-        <button onClick={handleLogout} style={{
-          padding: "0.5rem 1rem",
-          border: "none",
-          background: COLORS.blue,
-          color: "white",
-          borderRadius: "6px",
-          cursor: "pointer",
-        }}>
-          Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       <p style={{ color: COLORS.muted, marginBottom: "2rem" }}>

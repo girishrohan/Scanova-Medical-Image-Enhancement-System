@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { 
   Activity, 
   ArrowLeftRight, 
@@ -18,12 +17,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER } from "@/lib/config";
-import { getAuth, clearAuth } from "@/lib/auth-context";
 import { useSharedImage } from "@/lib/image-context";
 import { analyzeImage, type AnalysisResult } from "@/lib/ai-analysis";
 
 export default function AIAnalysisPage() {
-  const router = useRouter();
   const { image: sharedImage, setImage: setSharedImage } = useSharedImage();
   const [image, setImage] = useState<string | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
@@ -31,25 +28,14 @@ export default function AIAnalysisPage() {
   const [error, setError] = useState("");
   const [showTechnical, setShowTechnical] = useState(false);
 
-  useEffect(() => {
-    const auth = getAuth();
-    if (!auth?.authenticated) {
-      router.push("/login");
-      return;
-    }
-  }, [router]);
-
-  // Sync shared image
+  // Sync shared image:
   useEffect(() => {
     if (sharedImage && !image) {
       setImage(sharedImage.url);
     }
   }, [sharedImage, image]);
 
-  const handleLogout = () => {
-    clearAuth();
-    router.push("/login");
-  };
+  // Auth removed.
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -115,19 +101,7 @@ export default function AIAnalysisPage() {
           </p>
         </div>
         
-        <button
-          onClick={handleLogout}
-          style={{
-            background: "none",
-            border: "none",
-            color: COLORS.muted,
-            cursor: "pointer",
-            padding: "0.5rem 1rem",
-            fontSize: "0.9rem",
-          }}
-        >
-          🚪 Logout
-        </button>
+        {/* Auth removed */}
       </div>
 
       <div style={{
