@@ -1,513 +1,243 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { 
-  Activity, 
-  ArrowLeftRight, 
-  BarChart3, 
-  Check, 
-  Crown, 
-  FileImage, 
-  Globe, 
-  ShieldCheck, 
-  UploadCloud,
-  Search,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeftRight, UploadCloud } from "lucide-react";
 import Link from "next/link";
-import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER } from "@/lib/config";
+import { COLORS } from "@/lib/config";
 import { useSharedImage } from "@/lib/image-context";
-import { analyzeImage, type AnalysisResult } from "@/lib/ai-analysis";
+import { analyzeImage, type AnalysisOptions, type AnalysisResult } from "@/lib/ai-analysis";
+import BodyReference from "@/components/body-reference";
+
+const initialOptions: AnalysisOptions = {
+  bodyPartIdentification: true,
+  abnormalityDetection: true,
+  reportGeneration: false,
+};
+
+const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+const maxImageSize = 30 * 1024 * 1024;
 
 export default function AIAnalysisPage() {
-  const { image: sharedImage, setImage: setSharedImage } = useSharedImage();
-  const [image, setImage] = useState<string | null>(null);
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const { image: sharedImage, setImage: setSharedImage, clearImage } = useSharedImage();
+  const [options, setOptions] = useState(initialOptions);
+  const [analysis, setAnalysis] = useState<{
+    scanUrl: string;
+    result: AnalysisResult;
+    options: AnalysisOptions;
+    processingTime: string;
+  } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
-  const [showTechnical, setShowTechnical] = useState(false);
+  const analysisController = useRef<AbortController | null>(null);
+  const requestId = useRef(0);
 
-  // Sync shared image:
   useEffect(() => {
-    if (sharedImage && !image) {
-      setImage(sharedImage.url);
+    analysisController.current?.abort();
+    analysisController.current = null;
+    requestId.current += 1;
+    setAnalysis(null);
+    setAnalyzing(false);
+    setError("");
+  }, [sharedImage]);
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!allowedTypes.has(file.type.toLowerCase())) {
+      setError("Use a PNG, JPEG, or WebP image for vision analysis.");
+      return;
     }
-  }, [sharedImage, image]);
-
-  // Auth removed.
-
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
+    if (file.size === 0 || file.size > maxImageSize) {
+      setError(file.size ? "Choose an image under 30 MB." : "The selected image is empty.");
+      return;
+    }
+    try {
       const url = URL.createObjectURL(file);
-      setImage(url);
-      setAnalysisResult(null);
-      setSharedImage({
-        url,
-        name: file.name,
-        width: 0,
-        height: 0,
-        size: file.size,
-      });
+      const imageElement = new Image();
+      imageElement.src = url;
+      await imageElement.decode();
+      setSharedImage({ url, name: file.name, width: imageElement.naturalWidth, height: imageElement.naturalHeight, size: file.size });
+    } catch {
+      setError("This image could not be decoded. Select a valid PNG, JPEG, or WebP image.");
     }
   };
 
-  const runAnalysis = async () => {
-    if (!image) return;
+  const runAnalysis = useCallback(async () => {
+    if (!sharedImage) return;
+    analysisController.current?.abort();
+    const controller = new AbortController();
+    analysisController.current = controller;
+    const currentRequest = ++requestId.current;
+    const selectedOptions = { ...options };
+    const startedAt = performance.now();
+
     setAnalyzing(true);
     setError("");
-    setAnalysisResult(null);
-
+    setAnalysis(null);
     try {
-      const result = await analyzeImage(image);
-      setAnalysisResult(result);
-    } catch (err) {
-      console.error("Analysis error:", err);
-      setError("Analysis failed. Please try a different image or check the file format.");
+      const result = await analyzeImage(
+        sharedImage.url,
+        sharedImage.name,
+        selectedOptions,
+        controller.signal,
+        { width: sharedImage.width, height: sharedImage.height, size: sharedImage.size },
+      );
+      if (currentRequest !== requestId.current) return;
+      setAnalysis({ scanUrl: sharedImage.url, result, options: selectedOptions, processingTime: `${((performance.now() - startedAt) / 1000).toFixed(1)} s` });
+    } catch (caught) {
+      if (controller.signal.aborted || currentRequest !== requestId.current) return;
+      setError(caught instanceof Error ? caught.message : "Vision analysis failed. Please retry.");
     } finally {
-      setAnalyzing(false);
+      if (currentRequest === requestId.current) {
+        setAnalyzing(false);
+        analysisController.current = null;
+      }
     }
+  }, [options, sharedImage]);
+
+  const updateOption = (key: keyof AnalysisOptions, checked: boolean) => {
+    analysisController.current?.abort();
+    analysisController.current = null;
+    requestId.current += 1;
+    setAnalyzing(false);
+    setOptions((current) => ({ ...current, [key]: checked }));
+    setAnalysis(null);
+    setError("");
   };
 
-  return (
-    <div style={{
-      minHeight: "100vh",
-      background: COLORS.background,
-      padding: "2rem",
-    }}>
-      {/* Header */}
-      <div style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: "1rem",
-      }}>
-        <div>
-          <h1 style={{
-            color: COLORS.navy,
-            margin: "0 0 0.5rem 0",
-            fontSize: "1.75rem",
-            fontWeight: 800,
-          }}>
-            AI Analysis
-          </h1>
-          <p style={{
-            color: COLORS.muted,
-            margin: 0,
-            fontSize: "0.9rem",
-          }}>
-            Body part identification and visual feature analysis
-          </p>
-        </div>
-        
-        {/* Auth removed */}
-      </div>
+  const activeAnalysis = analysis && sharedImage && analysis.scanUrl === sharedImage.url ? analysis : null;
+  const urgent = activeAnalysis?.result.urgency === "urgent-review";
 
-      <div style={{
-        background: "#fef9f2",
-        border: "1px solid #fed8b1",
-        borderRadius: "8px",
-        padding: "1rem",
-        marginBottom: "1.5rem",
-      }}>
-        <p style={{
-          color: COLORS.text,
-          margin: 0,
-          fontSize: "0.85rem",
-          lineHeight: 1.5,
-        }}>
-          <strong>⚠️ Educational Use Only</strong> — AI analysis aids are investigational and must NOT replace professional medical interpretation. This tool highlights visual features for educational review only.
+  return (
+    <main style={{ minHeight: "100vh", background: COLORS.background, padding: "2rem" }}>
+      <header style={{ marginBottom: "1.25rem" }}>
+        <h1 style={{ color: COLORS.navy, margin: "0 0 0.5rem", fontSize: "1.75rem", fontWeight: 800 }}>AI Analysis</h1>
+        <p style={{ color: COLORS.muted, margin: 0, fontSize: "0.9rem" }}>Image-grounded visual observations for educational review</p>
+      </header>
+
+      <section aria-label="Medical safety notice" style={{ background: "#fef9f2", border: "1px solid #fed8b1", borderRadius: "8px", padding: "1rem", marginBottom: "1.5rem" }}>
+        <p style={{ color: COLORS.text, margin: 0, fontSize: "0.9rem", lineHeight: 1.5 }}>
+          <strong>Educational only — not a medical diagnosis.</strong> AI visual observations can be wrong or miss injuries and must not replace a qualified clinician or radiologist. Seek prompt in-person review for a suspected fracture or urgent finding.
         </p>
-      </div>
+      </section>
 
       {error && (
-        <div style={{
-          background: "#fef2f2",
-          border: "1px solid #fecaca",
-          borderRadius: "8px",
-          padding: "0.75rem 1rem",
-          marginBottom: "1rem",
-          color: "#dc2626",
-        }}>
-          {error}
+        <div role="alert" style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "0.75rem 1rem", marginBottom: "1rem", color: "#991b1b" }}>
+          <p style={{ margin: 0 }}>{error}</p>
+          <p style={{ margin: "0.5rem 0 0", fontSize: "0.8rem", color: "#7f1d1d", lineHeight: 1.5 }}>
+            Deployment note: set the key in server environment variables (Vercel: Project Settings → Environment Variables), then redeploy. <code>.env.local</code> is for local development only.
+          </p>
+          {sharedImage && (
+            <button type="button" onClick={runAnalysis} disabled={analyzing} style={{ marginTop: "0.5rem", padding: "0.4rem 0.75rem" }}>
+              Retry
+            </button>
+          )}
         </div>
       )}
 
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "2fr 1fr",
-        gap: "1rem",
-        marginBottom: "2rem",
-      }}>
-        {/* Image Upload */}
-        <div style={{
-          background: "white",
-          borderRadius: "12px",
-          padding: "1.5rem",
-          border: "1px solid #e2e8f0",
-        }}>
-          <h3 style={{
-            color: COLORS.navy,
-            margin: "0 0 1rem 0",
-            fontSize: "1.25rem",
-            fontWeight: 700,
-          }}>
-            Upload Image for AI Analysis
-          </h3>
-          
-          {!image ? (
-            <div style={{
-              border: "2px dashed #cbd5e1",
-              borderRadius: "12px",
-              padding: "2rem",
-              textAlign: "center",
-              cursor: "pointer",
-              background: "#f8fafc",
-            }}>
-              <UploadCloud style={{ width: "32px", height: "32px", color: COLORS.teal, margin: "0 auto 0.5rem" }} />
-              <p style={{ margin: "0 0 0.5rem 0", fontWeight: 500 }}>
-                Click to upload medical image
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(280px, 1fr)", gap: "1rem", marginBottom: "1.5rem" }}>
+        <section style={{ background: "white", borderRadius: "12px", padding: "1.5rem", border: "1px solid #e2e8f0" }}>
+          <h2 style={{ color: COLORS.navy, margin: "0 0 1rem", fontSize: "1.2rem" }}>Active scan</h2>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", padding: "0.65rem 0.9rem", border: "1px solid #cbd5e1", borderRadius: "8px", cursor: "pointer", color: COLORS.blue }}>
+            <UploadCloud size={18} />
+            {sharedImage ? "Replace scan" : "Choose scan"}
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0, 0, 0, 0)" }} />
+          </label>
+
+          {sharedImage ? (
+            <>
+              <p style={{ color: COLORS.muted, fontSize: "0.85rem", overflowWrap: "anywhere" }}>
+                {sharedImage.name} · {sharedImage.width || "?"} × {sharedImage.height || "?"} · {(sharedImage.size / (1024 * 1024)).toFixed(2)} MB
               </p>
-              <p style={{ color: COLORS.muted, fontSize: "0.85rem" }}>
-                PNG, JPG, BMP, WebP files up to 30 MB
+              <img src={sharedImage.url} alt="Active scan for visual analysis" style={{ display: "block", maxWidth: "100%", maxHeight: "360px", objectFit: "contain", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
+              <div style={{ display: "flex", gap: "0.75rem", marginTop: "1rem" }}>
+                <button type="button" onClick={runAnalysis} disabled={analyzing || !Object.values(options).some(Boolean)} style={{ flex: 1, padding: "0.75rem", border: 0, borderRadius: "8px", background: analyzing ? "#cbd5e1" : COLORS.teal, color: "white", fontWeight: 600, cursor: analyzing ? "wait" : "pointer" }}>
+                  {analyzing ? "Analyzing image…" : "Run vision analysis"}
+                </button>
+                <button type="button" onClick={clearImage} disabled={analyzing} style={{ padding: "0.75rem", border: "1px solid #cbd5e1", borderRadius: "8px", background: "white" }}>
+                  Clear
+                </button>
+              </div>
+              <p style={{ color: COLORS.muted, fontSize: "0.78rem", lineHeight: 1.5 }}>
+                The selected image is sent to the configured vision provider for analysis. The provider/model is shown with the result.
               </p>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleImageUpload}
-                style={{ width: "100%", padding: "0.5rem", marginTop: "1rem" }}
-              />
-            </div>
+            </>
           ) : (
-            <div style={{ padding: "0.75rem 1rem", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: "8px", fontSize: "0.85rem", color: "#065f46", marginBottom: "1rem" }}>
-              Using active scan from shared workspace. Replace via the Dashboard toolbar.
-            </div>
+            <p style={{ color: COLORS.muted }}>Choose an image or load a scan in the dashboard first.</p>
           )}
+        </section>
 
-          {image && (
-            <div style={{ marginTop: "1.5rem" }}>
-              <p style={{ color: COLORS.muted, margin: "0 0 0.5rem 0" }}>Preview:</p>
-              <img 
-                src={image} 
-                alt="Uploaded for analysis" 
-                style={{
-                  maxWidth: "100%",
-                  maxHeight: "200px",
-                  objectFit: "contain",
-                  borderRadius: "8px",
-                  border: "1px solid #e2e8f0",
-                }}
-              />
-              <button
-                onClick={runAnalysis}
-                disabled={analyzing}
-                style={{
-                  marginTop: "1rem",
-                  width: "100%",
-                  padding: "0.75rem",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: analyzing ? "#cbd5e1" : COLORS.teal,
-                  color: "white",
-                  fontWeight: 600,
-                  cursor: analyzing ? "not-allowed" : "pointer",
-                }}
-              >
-                {analyzing ? "Analyzing..." : "Run AI Analysis"}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Controls & Results */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          <div style={{
-            background: "white",
-            borderRadius: "12px",
-            padding: "1.5rem",
-            border: "1px solid #e2e8f0",
-          }}>
-            <h3 style={{
-              color: COLORS.navy,
-              margin: "0 0 1rem 0",
-              fontSize: "1rem",
-              fontWeight: 600,
-            }}>
-              Analysis Options
-            </h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-              <label style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                cursor: "pointer",
-              }}>
-                <input type="checkbox" defaultChecked />
-                <span>Body Part Identification</span>
-              </label>
-              <label style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                cursor: "pointer",
-              }}>
-                <input type="checkbox" defaultChecked />
-                <span>Abnormality Detection</span>
-              </label>
-              <label style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                cursor: "pointer",
-              }}>
-                <input type="checkbox" />
-                <span>Report Generation</span>
-              </label>
-            </div>
+        <section style={{ background: "white", borderRadius: "12px", padding: "1.5rem", border: "1px solid #e2e8f0" }}>
+          <h2 style={{ color: COLORS.navy, margin: "0 0 1rem", fontSize: "1.05rem" }}>Analysis options</h2>
+          <div style={{ display: "grid", gap: "0.8rem" }}>
+            {(["bodyPartIdentification", "abnormalityDetection", "reportGeneration"] as const).map((key) => {
+              const label = key === "bodyPartIdentification" ? "Body Part Identification" : key === "abnormalityDetection" ? "Abnormality Detection" : "Report Generation";
+              return (
+                <label key={key} style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                  <input type="checkbox" checked={options[key]} onChange={(event) => updateOption(key, event.target.checked)} />
+                  <span>{label}</span>
+                </label>
+              );
+            })}
           </div>
+          <p style={{ color: COLORS.muted, fontSize: "0.8rem", lineHeight: 1.5 }}>
+            Reports are composed only from selected findings and the active scan metadata.
+          </p>
+        </section>
+      </div>
 
-          {/* Results */}
-          {analysisResult && (
-            <div style={{
-              background: "white",
-              borderRadius: "12px",
-              padding: "1.5rem",
-              border: "1px solid #e2e8f0",
-            }}>
-              <h3 style={{
-                color: COLORS.navy,
-                margin: "0 0 1rem 0",
-                fontSize: "1rem",
-                fontWeight: 600,
-              }}>
-                Analysis Results
-              </h3>
+      {activeAnalysis && (
+        <section aria-live="polite" style={{ background: "white", borderRadius: "12px", padding: "1.5rem", border: "1px solid #e2e8f0", marginBottom: "1.5rem" }}>
+          <h2 style={{ color: COLORS.navy, margin: "0 0 1rem", fontSize: "1.2rem" }}>Results</h2>
 
-              {/* Body Region */}
-              <div style={{
-                background: "#f0f9ff",
-                border: "1px solid #bae6fd",
-                borderRadius: "8px",
-                padding: "0.75rem 1rem",
-                marginBottom: "1rem",
-                display: "flex",
-                alignItems: "center",
-                gap: "0.5rem",
-              }}>
-                <span style={{ fontSize: "1.2rem" }}>🩻</span>
-                <div>
-                  <p style={{ margin: 0, fontWeight: 600, color: COLORS.navy, fontSize: "0.9rem" }}>
-                    Likely Body Region: {analysisResult.bodyRegion}
-                  </p>
-                  <p style={{ margin: "0.25rem 0 0 0", color: COLORS.muted, fontSize: "0.75rem" }}>
-                    Confidence: {analysisResult.bodyRegionConfidence} — This is an estimate based on image proportions and features.
-                  </p>
-                </div>
-              </div>
-
-              {/* Urgent Finding Alert */}
-              {analysisResult.urgentFinding && (
-                <div style={{
-                  background: "#fef2f2",
-                  border: "2px solid #dc2626",
-                  borderRadius: "8px",
-                  padding: "1rem",
-                  marginBottom: "1rem",
-                }}>
-                  <p style={{
-                    color: "#dc2626",
-                    margin: "0 0 0.25rem 0",
-                    fontWeight: 700,
-                    fontSize: "0.95rem",
-                  }}>
-                    ⚠️ Urgent Visual Finding
-                  </p>
-                  <p style={{
-                    color: "#7f1d1d",
-                    margin: 0,
-                    fontSize: "0.875rem",
-                    lineHeight: 1.5,
-                  }}>
-                    {analysisResult.urgentFinding}
-                  </p>
-                </div>
-              )}
-
-              {/* Plain-language findings */}
-              <h4 style={{
-                color: COLORS.text,
-                margin: "0 0 0.5rem 0",
-                fontSize: "0.9rem",
-              }}>
-                What We Found
-              </h4>
-              <ul style={{
-                color: COLORS.muted,
-                margin: "0 0 1rem 0",
-                paddingLeft: "1.25rem",
-                listStyle: "none",
-              }}>
-                {analysisResult.findings.map((finding: any, idx: number) => (
-                  <li key={idx} style={{
-                    marginBottom: "0.5rem",
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: "0.5rem",
-                    lineHeight: 1.5,
-                  }}>
-                    <span style={{
-                      color: finding.risk === "high" ? "#dc2626" : finding.risk === "medium" ? COLORS.warning : COLORS.success,
-                      fontWeight: 700,
-                      flexShrink: 0,
-                    }}>
-                      {finding.risk === "high" ? "⚠" : finding.risk === "medium" ? "●" : "✓"}
-                    </span>
-                    <span style={{ fontSize: "0.875rem" }}>
-                      {finding.type}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              {/* Summary */}
-              <p style={{
-                color: COLORS.muted,
-                margin: "0 0 1rem 0",
-                fontSize: "0.85rem",
-                lineHeight: 1.6,
-              }}>
-                {analysisResult.summary}
-              </p>
-
-              <p style={{
-                color: COLORS.muted,
-                margin: "0 0 1rem 0",
-                fontSize: "0.8rem",
-              }}>
-                Processing Time: {analysisResult.processingTime}
-              </p>
-
-              {/* Collapsible Technical Details */}
-              <button
-                onClick={() => setShowTechnical(!showTechnical)}
-                style={{
-                  background: "none",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "8px",
-                  padding: "0.5rem 1rem",
-                  cursor: "pointer",
-                  fontSize: "0.8rem",
-                  color: COLORS.muted,
-                  width: "100%",
-                  textAlign: "left",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <span>Technical Details</span>
-                <span>{showTechnical ? "▲" : "▼"}</span>
-              </button>
-
-              {showTechnical && (
-                <div style={{ marginTop: "0.75rem" }}>
-                  <h4 style={{ color: COLORS.text, margin: "0 0 0.5rem 0", fontSize: "0.9rem" }}>Image Metrics</h4>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", fontSize: "0.8rem", marginBottom: "1rem" }}>
-                    {[
-                      { label: "Dimensions", value: analysisResult.metrics.width + " x " + analysisResult.metrics.height },
-                      { label: "Mean Intensity", value: analysisResult.metrics.meanIntensity.toFixed(1) },
-                      { label: "Std Deviation", value: analysisResult.metrics.stdDev.toFixed(1) },
-                      { label: "Edge Density", value: (analysisResult.metrics.edgeDensity * 100).toFixed(1) + "%" },
-                      { label: "Contrast", value: (analysisResult.metrics.contrast * 100).toFixed(1) + "%" },
-                      { label: "Entropy", value: analysisResult.metrics.entropy.toFixed(2) },
-                      { label: "Dark Pixels", value: (analysisResult.metrics.darkPixelRatio * 100).toFixed(1) + "%" },
-                      { label: "Bright Pixels", value: (analysisResult.metrics.brightPixelRatio * 100).toFixed(1) + "%" },
-                    ].map((m) => (
-                      <div key={m.label} style={{ display: "flex", justifyContent: "space-between", padding: "0.35rem 0.5rem", background: "#f8fafc", borderRadius: "4px" }}>
-                        <span style={{ color: COLORS.muted }}>{m.label}</span>
-                        <span style={{ fontWeight: 500 }}>{m.value}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <h4 style={{ color: COLORS.text, margin: "0 0 0.5rem 0", fontSize: "0.9rem" }}>Detailed Findings</h4>
-                  <ul style={{
-                    color: COLORS.muted,
-                    margin: "0 0 1rem 0",
-                    paddingLeft: "1.25rem",
-                    fontSize: "0.8rem",
-                  }}>
-                    {analysisResult.findings.map((finding: any, idx: number) => (
-                      <li key={idx} style={{ marginBottom: "0.25rem" }}>
-                        {finding.type} ({finding.confidence}% confidence, risk: {finding.risk})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Recommendations */}
-              <div style={{
-                background: analysisResult.urgentFinding ? "#fef2f2" : "#f0f9ff",
-                border: `1px solid ${analysisResult.urgentFinding ? "#fecaca" : "#bae6fd"}`,
-                borderRadius: "8px",
-                padding: "1rem",
-                marginTop: "1rem",
-              }}>
-                <p style={{
-                  color: analysisResult.urgentFinding ? "#dc2626" : COLORS.navy,
-                  margin: "0 0 0.5rem 0",
-                  fontWeight: 600,
-                  fontSize: "0.9rem",
-                }}>
-                  {analysisResult.urgentFinding ? "⚠️ Action Recommended" : "📋 Observation Summary"}
-                </p>
-                <p style={{
-                  color: COLORS.muted,
-                  margin: 0,
-                  fontSize: "0.85rem",
-                  lineHeight: 1.5,
-                }}>
-                  {analysisResult.recommendations}
-                </p>
+          {activeAnalysis.options.bodyPartIdentification && (
+            <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "8px", padding: "1rem", marginBottom: "1rem" }}>
+              <p style={{ margin: 0, color: COLORS.navy, fontSize: "1rem", fontWeight: 700 }}>Body part: {activeAnalysis.result.bodyPart}</p>
+              <p style={{ margin: "0.35rem 0 0", color: COLORS.text, lineHeight: 1.6 }}>{activeAnalysis.result.bodyPartBasis}</p>
+              <div style={{ marginTop: "0.75rem" }}>
+                <BodyReference guessedPart={activeAnalysis.result.bodyPart} />
               </div>
             </div>
           )}
 
-          <Link href="/dashboard" style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "8px",
-            padding: "0.75rem",
-            borderRadius: "12px",
-            border: "1px solid #e2e8f0",
-            textDecoration: "none",
-            color: COLORS.blue,
-          }}>
-            <ArrowLeftRight style={{ width: "16px", height: "16px" }} />
-            Back to Dashboard
-          </Link>
-        </div>
-      </div>
+          {activeAnalysis.options.abnormalityDetection && (
+            <div style={{ background: urgent ? "#fef2f2" : "#f8fafc", border: `1px solid ${urgent ? "#fecaca" : "#e2e8f0"}`, borderRadius: "8px", padding: "1rem", marginBottom: "1rem" }}>
+              <p style={{ margin: "0 0 0.5rem", color: urgent ? "#991b1b" : COLORS.navy, fontSize: "1rem", fontWeight: 700 }}>
+                {urgent ? "?? Broken bone suspected ? Urgent medical support required" : "What we found"}
+              </p>
+              <p style={{ margin: "0 0 0.75rem", color: COLORS.text, lineHeight: 1.6 }}>{activeAnalysis.result.summary}</p>
+              {activeAnalysis.result.findings.length > 0 && (
+                <ul style={{ margin: 0, paddingLeft: "1.2rem", color: COLORS.text }}>
+                  {activeAnalysis.result.findings.map((finding, index) => (
+                    <li key={`${index}-${finding.observation}`} style={{ marginBottom: "0.4rem", lineHeight: 1.5 }}>
+                      {finding.observation}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {urgent && <p style={{ margin: "0.75rem 0 0", color: "#7f1d1d", fontWeight: 600 }}>Please get urgent medical support now.</p>}
+            </div>
+          )}
 
-      <div style={{
-        background: "#fef9f2",
-        border: "1px solid #fed8b1",
-        borderRadius: "8px",
-        padding: "1rem",
-      }}>
-        <p style={{
-          color: COLORS.text,
-          fontSize: "0.85rem",
-          margin: 0,
-          lineHeight: 1.5,
-        }}>
-          <strong>⚠️ Important:</strong> Clinical use requires appropriate validation and qualified medical oversight. 
-          Regulatory approval required for clinical deployment.
-        </p>
-      </div>
-    </div>
+          {activeAnalysis.options.reportGeneration && sharedImage && (
+            <div style={{ marginTop: "0.25rem", padding: "1rem", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              <p style={{ margin: "0 0 0.5rem", color: COLORS.navy, fontSize: "1rem", fontWeight: 700 }}>Simple report</p>
+              <pre style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: COLORS.text, font: "inherit", lineHeight: 1.7 }}>
+                {activeAnalysis.result.report || "No report was created."}
+              </pre>
+            </div>
+          )}
+
+          <p style={{ margin: "0.75rem 0 0", color: COLORS.muted, fontSize: "0.78rem" }}>
+            {activeAnalysis.result.provider === "local" ? "Basic local check (no AI key connected)." : "AI analysis result."} Not a medical diagnosis.
+          </p>
+        </section>
+      )}
+
+      <Link href="/dashboard" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", padding: "0.75rem", border: "1px solid #e2e8f0", borderRadius: "8px", textDecoration: "none", color: COLORS.blue }}>
+        <ArrowLeftRight size={16} /> Back to Dashboard
+      </Link>
+    </main>
   );
 }

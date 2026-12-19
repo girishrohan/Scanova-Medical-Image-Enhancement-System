@@ -22,7 +22,8 @@ import Link from "next/link";
 import { COLORS, APP_NAME, APP_VERSION, DISCLAIMER, SAMPLE_IMAGES, DEFAULT_SETTINGS, TECH_STACK, PROJECT_FULL_NAME } from "@/lib/config";
 import { useSharedImage } from "@/lib/image-context";
 import { ImageStats, processImage, measureImage, ProcessingSettings } from "@/lib/image-processing";
-import { analyzeImage, type AnalysisResult } from "@/lib/ai-analysis";
+import { analyzeImage, type AnalysisOptions, type AnalysisResult } from "@/lib/ai-analysis";
+import BodyReference from "@/components/body-reference";
 
 type Frame = {
   url: string;
@@ -72,6 +73,14 @@ export default function DashboardPage() {
   const [aiResult, setAiResult] = useState<AnalysisResult | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [showTech, setShowTech] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiOptions, setAiOptions] = useState<AnalysisOptions>({
+    bodyPartIdentification: true,
+    abnormalityDetection: true,
+    reportGeneration: false,
+  });
+  const aiRequestId = useRef(0);
+  const aiController = useRef<AbortController | null>(null);
 
   // Comparison state
   const [splitRatio, setSplitRatio] = useState(50);
@@ -81,7 +90,7 @@ export default function DashboardPage() {
   const computeImageMetrics = async (url: string) => {
     try {
       const img = new Image();
-      img.crossOrigin = "anonymous";
+      if (/^https?:\/\//i.test(url)) img.crossOrigin = "anonymous";
       img.src = url;
       await img.decode();
       const canvas = document.createElement("canvas");
@@ -122,7 +131,11 @@ export default function DashboardPage() {
   }, [sharedImage, original]);
 
   const loadFile = async (file: File) => {
+    aiController.current?.abort();
+    aiRequestId.current += 1;
+    setAnalyzing(false);
     setError("");
+    setAiError("");
     setEnhanced(null);
     setStats(null);
     setAiResult(null);
@@ -139,7 +152,6 @@ export default function DashboardPage() {
     try {
       const url = URL.createObjectURL(file);
       const image = new Image();
-      image.crossOrigin = "anonymous";
       image.src = url;
       await image.decode();
 
@@ -166,7 +178,11 @@ export default function DashboardPage() {
   };
 
   const loadSample = async (sample: (typeof samples)[number]) => {
+    aiController.current?.abort();
+    aiRequestId.current += 1;
+    setAnalyzing(false);
     setError("");
+    setAiError("");
     setEnhanced(null);
     setStats(null);
     setAiResult(null);
@@ -201,10 +217,14 @@ export default function DashboardPage() {
   };
 
   const clearScan = () => {
+    aiController.current?.abort();
+    aiRequestId.current += 1;
+    setAnalyzing(false);
     setOriginal(null);
     setEnhanced(null);
     setStats(null);
     setAiResult(null);
+    setAiError("");
     setImgStats(null);
     setHistogram(new Array(256).fill(0));
     setError("");
@@ -247,17 +267,32 @@ export default function DashboardPage() {
 
   const runAnalysis = async () => {
     if (!original) return;
+    aiController.current?.abort();
+    const controller = new AbortController();
+    aiController.current = controller;
+    const requestId = ++aiRequestId.current;
+    const selectedOptions = { ...aiOptions };
     setAnalyzing(true);
-    setError("");
+    setAiError("");
     setAiResult(null);
     try {
-      const result = await analyzeImage(original.url);
-      setAiResult(result);
+      const result = await analyzeImage(
+        original.url,
+        original.name,
+        selectedOptions,
+        controller.signal,
+        { width: original.width, height: original.height, size: original.size },
+      );
+      if (requestId === aiRequestId.current) setAiResult(result);
     } catch (err) {
-      console.error("Analysis error:", err);
-      setError("Analysis failed. Please try a different image.");
+      if (!controller.signal.aborted && requestId === aiRequestId.current) {
+        setAiError(err instanceof Error ? err.message : "Vision analysis failed. Please retry.");
+      }
     } finally {
-      setAnalyzing(false);
+      if (requestId === aiRequestId.current) {
+        setAnalyzing(false);
+        aiController.current = null;
+      }
     }
   };
 
@@ -834,6 +869,21 @@ export default function DashboardPage() {
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "1rem" }}>
             <div style={{ background: "white", borderRadius: "12px", padding: "1.5rem", border: "1px solid #e2e8f0" }}>
               <h3 style={{ color: COLORS.navy, margin: "0 0 1rem 0" }}>AI Analysis</h3>
+
+              {aiError && (
+                <div role="alert" style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "0.75rem 1rem", marginBottom: "1rem", color: "#991b1b" }}>
+                  <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.5 }}>{aiError}</p>
+                  <p style={{ margin: "0.5rem 0 0", fontSize: "0.8rem", color: "#7f1d1d", lineHeight: 1.5 }}>
+                    Deployment note: set the key in server environment variables (Vercel: Project Settings ? Environment Variables), then redeploy. <code>.env.local</code> is for local development only.
+                  </p>
+                  {original && (
+                    <button type="button" onClick={runAnalysis} disabled={analyzing} style={{ marginTop: "0.75rem", padding: "0.45rem 0.9rem", borderRadius: "6px", border: "1px solid #dc2626", background: "white", color: "#b91c1c", cursor: analyzing ? "not-allowed" : "pointer", fontWeight: 600, fontSize: "0.85rem" }}>
+                      Retry analysis
+                    </button>
+                  )}
+                </div>
+              )}
+
               {!original ? (
                 <p style={{ color: COLORS.muted }}>Select an image first using the toolbar above.</p>
               ) : (
@@ -841,118 +891,89 @@ export default function DashboardPage() {
                   <img src={original.url} alt="For analysis" style={{ maxWidth: "100%", maxHeight: "240px", objectFit: "contain", borderRadius: "8px", border: "1px solid #e2e8f0", marginBottom: "1rem" }} />
                   <button
                     onClick={runAnalysis}
-                    disabled={analyzing}
-                    style={{
-                      width: "100%",
-                      padding: "0.75rem",
-                      borderRadius: "8px",
-                      border: "none",
-                      background: analyzing ? "#cbd5e1" : COLORS.teal,
-                      color: "white",
-                      fontWeight: 600,
-                      cursor: analyzing ? "not-allowed" : "pointer",
-                    }}
+                    disabled={analyzing || !Object.values(aiOptions).some(Boolean)}
+                    style={{ width: "100%", padding: "0.75rem", borderRadius: "8px", border: "none", background: analyzing || !Object.values(aiOptions).some(Boolean) ? "#cbd5e1" : COLORS.teal, color: "white", fontWeight: 600, cursor: analyzing || !Object.values(aiOptions).some(Boolean) ? "not-allowed" : "pointer" }}
                   >
                     {analyzing ? "Analyzing..." : "Run AI Analysis"}
                   </button>
 
                   {aiResult && (
                     <div style={{ marginTop: "1.5rem" }}>
-                      <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "8px", padding: "0.75rem 1rem", marginBottom: "1rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <span style={{ fontSize: "1.2rem" }}>🩻</span>
-                        <div>
-                          <p style={{ margin: 0, fontWeight: 600, color: COLORS.navy, fontSize: "0.9rem" }}>
-                            Likely Body Region: {aiResult.bodyRegion}
-                          </p>
-                          <p style={{ margin: "0.25rem 0 0 0", color: COLORS.muted, fontSize: "0.75rem" }}>
-                            Confidence: {aiResult.bodyRegionConfidence}
-                          </p>
-                        </div>
-                      </div>
-
-                      {aiResult.urgentFinding && (
-                        <div style={{ background: "#fef2f2", border: "2px solid #dc2626", borderRadius: "8px", padding: "1rem", marginBottom: "1rem" }}>
-                          <p style={{ color: "#dc2626", margin: "0 0 0.25rem 0", fontWeight: 700, fontSize: "0.95rem" }}>⚠️ Urgent Visual Finding</p>
-                          <p style={{ color: "#7f1d1d", margin: 0, fontSize: "0.875rem", lineHeight: 1.5 }}>{aiResult.urgentFinding}</p>
-                        </div>
-                      )}
-
-                      <h4 style={{ color: COLORS.text, margin: "0 0 0.5rem 0", fontSize: "0.9rem" }}>What We Found</h4>
-                      <ul style={{ color: COLORS.muted, margin: "0 0 1rem 0", paddingLeft: "1.25rem", listStyle: "none" }}>
-                        {aiResult.findings.map((finding: any, idx: number) => (
-                          <li key={idx} style={{ marginBottom: "0.5rem", display: "flex", alignItems: "flex-start", gap: "0.5rem", lineHeight: 1.5 }}>
-                            <span style={{ color: finding.risk === "high" ? "#dc2626" : finding.risk === "medium" ? COLORS.warning : COLORS.success, fontWeight: 700, flexShrink: 0 }}>
-                              {finding.risk === "high" ? "⚠" : finding.risk === "medium" ? "●" : "✓"}
-                            </span>
-                            <span style={{ fontSize: "0.875rem" }}>{finding.type}</span>
-                          </li>
-                        ))}
-                      </ul>
-
-                      <p style={{ color: COLORS.muted, margin: "0 0 1rem 0", fontSize: "0.85rem", lineHeight: 1.6 }}>{aiResult.summary}</p>
-
-                      <button
-                        onClick={() => setShowTech(!showTech)}
-                        style={{ background: "none", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "0.5rem 1rem", cursor: "pointer", fontSize: "0.8rem", color: COLORS.muted, width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-                      >
-                        <span>Technical Details</span>
-                        <span>{showTech ? "▲" : "▼"}</span>
-                      </button>
-
-                      {showTech && (
-                        <div style={{ marginTop: "0.75rem" }}>
-                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", fontSize: "0.8rem", marginBottom: "1rem" }}>
-                            {[
-                              { label: "Dimensions", value: aiResult.metrics.width + " x " + aiResult.metrics.height },
-                              { label: "Mean Intensity", value: aiResult.metrics.meanIntensity.toFixed(1) },
-                              { label: "Std Deviation", value: aiResult.metrics.stdDev.toFixed(1) },
-                              { label: "Edge Density", value: (aiResult.metrics.edgeDensity * 100).toFixed(1) + "%" },
-                              { label: "Contrast", value: (aiResult.metrics.contrast * 100).toFixed(1) + "%" },
-                              { label: "Entropy", value: aiResult.metrics.entropy.toFixed(2) },
-                            ].map((m) => (
-                              <div key={m.label} style={{ display: "flex", justifyContent: "space-between", padding: "0.35rem 0.5rem", background: "#f8fafc", borderRadius: "4px" }}>
-                                <span style={{ color: COLORS.muted }}>{m.label}</span>
-                                <span style={{ fontWeight: 500 }}>{m.value}</span>
-                              </div>
-                            ))}
+                      {aiOptions.bodyPartIdentification && (
+                        <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: "8px", padding: "0.9rem 1rem", marginBottom: "1rem" }}>
+                          <p style={{ margin: 0, fontWeight: 700, color: COLORS.navy, fontSize: "0.95rem" }}>Body part: {aiResult.bodyPart}</p>
+                          <p style={{ margin: "0.3rem 0 0 0", color: COLORS.text, fontSize: "0.85rem", lineHeight: 1.5 }}>{aiResult.bodyPartBasis}</p>
+                          <div style={{ marginTop: "0.75rem" }}>
+                            <BodyReference guessedPart={aiResult.bodyPart} />
                           </div>
                         </div>
                       )}
 
-                      <div style={{
-                        background: aiResult.urgentFinding ? "#fef2f2" : "#f0f9ff",
-                        border: `1px solid ${aiResult.urgentFinding ? "#fecaca" : "#bae6fd"}`,
-                        borderRadius: "8px",
-                        padding: "1rem",
-                        marginTop: "1rem",
-                      }}>
-                        <p style={{ color: aiResult.urgentFinding ? "#dc2626" : COLORS.navy, margin: "0 0 0.5rem 0", fontWeight: 600, fontSize: "0.9rem" }}>
-                          {aiResult.urgentFinding ? "⚠️ Action Recommended" : "📋 Observation Summary"}
-                        </p>
-                        <p style={{ color: COLORS.muted, margin: 0, fontSize: "0.85rem", lineHeight: 1.5 }}>
-                          {aiResult.recommendations}
-                        </p>
-                      </div>
+                      {aiResult.urgency === "urgent-review" && (
+                        <div style={{ background: "#fef2f2", border: "2px solid #dc2626", borderRadius: "8px", padding: "1rem", marginBottom: "1rem" }}>
+                          <p style={{ color: "#dc2626", margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>?? Broken bone suspected ? Urgent medical support required</p>
+                          <p style={{ color: "#7f1d1d", margin: "0.25rem 0 0 0", fontSize: "0.875rem", lineHeight: 1.5 }}>A possible broken bone/fracture was detected. Please get urgent medical support.</p>
+                        </div>
+                      )}
+
+                      {aiOptions.abnormalityDetection && (
+                        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "1rem", marginBottom: "1rem" }}>
+                          <p style={{ margin: "0 0 0.5rem 0", fontWeight: 700, color: COLORS.navy, fontSize: "0.95rem" }}>Result</p>
+                          <p style={{ color: COLORS.text, margin: "0 0 0.75rem 0", fontSize: "0.9rem", lineHeight: 1.6 }}>{aiResult.summary}</p>
+                          {aiResult.findings.length > 0 && (
+                            <ul style={{ margin: 0, paddingLeft: "1.1rem", color: COLORS.text }}>
+                              {aiResult.findings.map((finding, idx) => (
+                                <li key={idx} style={{ marginBottom: "0.4rem", fontSize: "0.875rem", lineHeight: 1.5 }}>
+                                  {finding.observation}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+
+                      {aiOptions.reportGeneration && (
+                        <div style={{ marginTop: "0.25rem", padding: "1rem", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+                          <p style={{ margin: "0 0 0.5rem", color: COLORS.navy, fontWeight: 700, fontSize: "0.95rem" }}>Simple report</p>
+                          <p style={{ margin: 0, color: COLORS.text, fontSize: "0.85rem", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{aiResult.report || "No report was created."}</p>
+                        </div>
+                      )}
+
+                      <p style={{ margin: "0.75rem 0 0", color: COLORS.muted, fontSize: "0.75rem" }}>
+                        {aiResult.provider === "local" ? "Basic local check (no AI key connected)." : "AI analysis result."} Not a medical diagnosis.
+                      </p>
                     </div>
                   )}
                 </>
               )}
             </div>
+
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div style={{ background: "white", borderRadius: "12px", padding: "1.5rem", border: "1px solid #e2e8f0" }}>
                 <h3 style={{ color: COLORS.navy, margin: "0 0 1rem 0", fontSize: "1rem", fontWeight: 600 }}>Analysis Options</h3>
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                  {["Body Part Identification", "Abnormality Detection", "Report Generation"].map((opt, i) => (
-                    <label key={opt} style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
-                      <input type="checkbox" defaultChecked={i < 2} />
-                      <span>{opt}</span>
+                  {([
+                    ["bodyPartIdentification", "Body Part Identification"],
+                    ["abnormalityDetection", "Abnormality Detection"],
+                    ["reportGeneration", "Report Generation"],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                      <input type="checkbox" checked={aiOptions[key]} onChange={(event) => {
+                        aiController.current?.abort();
+                        aiRequestId.current += 1;
+                        setAnalyzing(false);
+                        setAiResult(null);
+                        setAiError("");
+                        setAiOptions((current) => ({ ...current, [key]: event.target.checked }));
+                      }} />
+                      <span>{label}</span>
                     </label>
                   ))}
                 </div>
               </div>
               <div style={{ background: "#fef9f2", border: "1px solid #fed8b1", borderRadius: "8px", padding: "1rem" }}>
                 <p style={{ color: COLORS.text, fontSize: "0.85rem", margin: 0, lineHeight: 1.5 }}>
-                  <strong>⚠️ Educational Use Only</strong> — AI analysis aids are investigational.
+                  <strong>?? Educational only ? not a medical diagnosis.</strong> Seek prompt in-person clinician/radiology review for a possible fracture or urgent finding.
                 </p>
               </div>
             </div>

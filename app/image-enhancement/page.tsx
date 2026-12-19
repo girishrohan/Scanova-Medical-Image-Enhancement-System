@@ -92,7 +92,6 @@ export default function ImageEnhancementPage() {
     try {
       const url = URL.createObjectURL(file);
       const image = new Image();
-      image.crossOrigin = "anonymous";
       image.src = url;
       await image.decode();
       

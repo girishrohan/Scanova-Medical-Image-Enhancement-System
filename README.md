@@ -212,6 +212,40 @@ npm run lint
 
 ---
 
+## AI Analysis (Vision) Setup
+
+The **AI Analysis** tab uses a **real server-side multimodal vision model** (no heuristic/fake "normal" fallback). The server route is `app/api/ai-analysis/route.ts` (`POST`, `force-dynamic`) and accepts the active scan image bytes (multipart FormData) plus the selected options.
+
+### Required environment variable (server-side only)
+
+Add **one** provider key (never use `NEXT_PUBLIC_`):
+
+```env
+# Option A — OpenAI (priority 1)
+OPENAI_API_KEY=your_key_here
+# Optional model override (default: gpt-4.1-mini)
+OPENAI_VISION_MODEL=gpt-4.1-mini
+
+# Option B — OpenRouter (OpenAI-compatible, priority 2)
+# OPENROUTER_API_KEY=your_key_here
+# OPENROUTER_VISION_MODEL=openai/gpt-4.1-mini
+
+# Option C — Google AI Studio / Gemini (priority 3)
+# GEMINI_API_KEY=your_key_here   # or GOOGLE_API_KEY
+# GEMINI_VISION_MODEL=gemini-2.0-flash
+```
+
+- **Local:** put the key in `.env.local` (project root, next to `package.json`) and restart `npm run dev`.
+- **Vercel:** Project → **Settings → Environment Variables** → add the same key for Production (and Preview if needed) → **Redeploy**. `.env.local` is not deployed.
+
+### Behavior / safety
+- The model inspects the uploaded image pixels directly (not the filename).
+- Returns structured JSON: visible body part + visual basis/uncertainty, plain-language observations, urgency tier (`urgent-review` / `monitor` / `no-obvious-issue` / `inconclusive`), and an educational report composed from findings + scan metadata (only when Report Generation is selected).
+- Missing/invalid key, quota/rate limit, timeout, or malformed provider output returns a clear error with **Retry** (no fake normal result).
+- UI shows a prominent **Educational only / not a medical diagnosis** warning and advises prompt clinician/radiology review for possible fracture/urgent findings.
+
+---
+
 ## Academic Context
 
 **Project**: CGIP Mini Project — Medical Image Enhancement System  
